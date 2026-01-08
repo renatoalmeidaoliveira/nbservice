@@ -5,6 +5,7 @@ from dcim.models import Device
 from virtualization.models import VirtualMachine
 
 from netbox.filtersets import NetBoxModelFilterSet
+from utilities.filtersets import register_filterset
 
 from . import models
 
@@ -42,6 +43,7 @@ class ICFilter(django_filters.FilterSet):
             "service",
         ]
 
+@register_filterset
 class ServiceFilterSet(NetBoxModelFilterSet):
 
     q = django_filters.CharFilter(
@@ -80,6 +82,7 @@ class ServiceFilterSet(NetBoxModelFilterSet):
             "backup_profile",
         ]
 
+@register_filterset
 class ApplicationFilterSet(NetBoxModelFilterSet):
 
     q = django_filters.CharFilter(
@@ -139,6 +142,7 @@ class ApplicationFilterSet(NetBoxModelFilterSet):
             "virtual_machines",
         ]
 
+@register_filterset
 class RelationFilter(NetBoxModelFilterSet):
 
     class Meta:

@@ -5,7 +5,10 @@ from django.conf import settings
 from packaging import version
 
 
-NETBOX_CURRENT_VERSION = version.parse(settings.VERSION)
+# Извлекаем основную версию (до первого дефиса) для совместимости с Docker-версиями
+# Например: '4.5.0-Docker-3.4.2' -> '4.5.0'
+version_string = settings.VERSION.split('-')[0] if '-' in settings.VERSION else settings.VERSION
+NETBOX_CURRENT_VERSION = version.parse(version_string)
 
 
 from . import views
