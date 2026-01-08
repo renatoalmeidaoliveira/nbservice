@@ -149,21 +149,22 @@ class ServiceSerializer(NetBoxModelSerializer):
         fields = ["id", "display", "name", "clients", "comments", "backup_profile"]
 
 
-class RelationSerializer(serializers.Serializer):
-    id = serializers.IntegerField(read_only=True)
+class RelationSerializer(NetBoxModelSerializer):
     service = serializers.SlugRelatedField(
         slug_field="name", queryset=models.Service.objects.all()
     )
+    source_shape = ChoiceField(choices=choices.ShapeChoices, required=False)
+    destination_shape = ChoiceField(choices=choices.ShapeChoices, required=False)
+    connector_shape = ChoiceField(choices=choices.ConnectorChoices, required=False)
 
     def get_display(self, obj):
-        return obj.name
+        return str(obj)
 
     class Meta:
         model = models.Relation
         fields = [
             "id",
             "display",
-            "name",
             "service",
             "source",
             "source_shape",
@@ -173,17 +174,17 @@ class RelationSerializer(serializers.Serializer):
             "link_text",
         ]
 
-class PenTestSerializer(serializers.Serializer):
-    id = serializers.IntegerField(read_only=True)
+class PenTestSerializer(NetBoxModelSerializer):
     service = serializers.SlugRelatedField(
         slug_field="name", queryset=models.Service.objects.all()
     )
-
+    status = ChoiceField(choices=choices.PenTestChoices, required=False)
 
     class Meta:
         model = models.PenTest
         fields = [
             "id",
+            "display",
             "service",
             "status",
             "comments",
