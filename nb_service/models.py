@@ -1,8 +1,6 @@
 #
 
 # Django imports
-from django.conf import settings
-from packaging import version
 from django.db import models
 from django.urls import reverse
 from django.contrib.postgres.fields import ArrayField
@@ -55,6 +53,20 @@ class Service(NetBoxModel):
     comments = models.TextField(blank=True)
     backup_profile = models.CharField("Backup Profile", max_length=100, blank=True, null=True)
 
+    # QOL: Status and Criticality fields
+    status = models.CharField(
+        max_length=20,
+        choices=choices.ServiceStatusChoices,
+        default=choices.ServiceStatusChoices.ACTIVE,
+        help_text="Current operational status of the service"
+    )
+    criticality = models.CharField(
+        max_length=20,
+        choices=choices.ServiceCriticalityChoices,
+        default=choices.ServiceCriticalityChoices.MEDIUM,
+        help_text="Business criticality level"
+    )
+
     tags = TaggableManager(
         through="extras.TaggedItem",
         related_name="itsm_service_set",
@@ -63,7 +75,7 @@ class Service(NetBoxModel):
 
     @property
     def diagram(self):
-        graph = "graph TB\n"
+        graph = "graph LR\n"
         open_shape = [
             "(",
             "([",
@@ -87,18 +99,18 @@ class Service(NetBoxModel):
             "}",
             "}}",
             "/]",
-            "\]",
+            "\\]",
         ]
         arrow_shape = ["-->", "---", "-.->", "-.-"]
         nodes = {}
         for ic in self.config_itens.all():
-            node = ic.name.replace(" ", "_")
+            node = ic.name.replace(" ", "_").replace("-", "_")
             graph += f"{node}\n"
             if node not in nodes:
                 nodes[node] = ic.get_absolute_url()
         for rel in self.relationships.all():
-            src_node = rel.source.name.replace(" ", "_")
-            dest_node = rel.destination.name.replace(" ", "_")
+            src_node = rel.source.name.replace(" ", "_").replace("-", "_")
+            dest_node = rel.destination.name.replace(" ", "_").replace("-", "_")
             if src_node not in nodes:
                 nodes[src_node] = rel.source.get_absolute_url()
             if dest_node not in nodes:
@@ -119,11 +131,28 @@ class Service(NetBoxModel):
             graph += f'click {node} "{nodes[node]}"\n'
         return graph
 
+    class Meta:
+        ordering = ("name",)
+
     def __str__(self) -> str:
         return f"{self.name}"
 
     def get_absolute_url(self):
         return reverse("plugins:nb_service:service", kwargs={"pk": self.pk})
+
+    # QOL: Dependency counting methods
+    def get_upstream_count(self):
+        """Count how many services this service depends on (outgoing relations)"""
+        return self.relationships.count()
+
+    def get_downstream_count(self):
+        """Count how many services depend on this service (incoming relations)"""
+        # Count relations where this service's ICs are the destination
+        service_ics = self.config_itens.all()
+        from . models import Relation
+        return Relation.objects.filter(destination__in=service_ics).exclude(
+            service=self
+        ).values('service').distinct().count()
 
 
 class Application(NetBoxModel):
@@ -157,6 +186,9 @@ class Application(NetBoxModel):
         through="extras.TaggedItem",
         related_name="itsm_application_set",
     )
+
+    class Meta:
+        ordering = ("name", "version")
 
     def get_absolute_url(self):
         return reverse("plugins:nb_service:application", kwargs={"pk": self.pk})
@@ -220,6 +252,7 @@ class IC(NetBoxModel):
         super().validate_unique(exclude=exclude)
 
     class Meta:
+        ordering = ("service", "pk")
         unique_together = [
             ["service", "assigned_object_type", "assigned_object_id"],
         ]
@@ -248,6 +281,9 @@ class Relation(NetBoxModel):
 
     link_text = models.CharField("Link Text", max_length=100)
 
+    class Meta:
+        ordering = ("service", "pk")
+
     @property
     def source_shape_name(self):
         return SHAPE_NAMES[self.source_shape - 1]
@@ -266,7 +302,7 @@ class Relation(NetBoxModel):
     
     @property
     def diagram(self):
-        graph = "graph TB\n"
+        graph = "graph LR\n"
         open_shape = [
             "(",
             "([",
@@ -290,14 +326,14 @@ class Relation(NetBoxModel):
             "}",
             "}}",
             "/]",
-            "\]",
+            "\\]",
         ]
         arrow_shape = ["-->", "---", "-.->", "-.-"]
         nodes = {}
         relations = [ self ]
         for rel in relations:
-            src_node = rel.source.name.replace(" ", "_")
-            dest_node = rel.destination.name.replace(" ", "_")
+            src_node = rel.source.name.replace(" ", "_").replace("-", "_")
+            dest_node = rel.destination.name.replace(" ", "_").replace("-", "_")
             if src_node not in nodes:
                 nodes[src_node] = rel.source.get_absolute_url()
             if dest_node not in nodes:
@@ -320,8 +356,8 @@ class Relation(NetBoxModel):
     
     def __str__(self) -> str:
         arrow_shape = ["-->", "---", "-.->", "-.-"]
-        src_node = self.source.name.replace(" ", "_")
-        dest_node = self.destination.name.replace(" ", "_")
+        src_node = self.source.name.replace(" ", "_").replace("-", "_")
+        dest_node = self.destination.name.replace(" ", "_").replace("-", "_")
 
         return f"{src_node} {arrow_shape[self.connector_shape -1]} {dest_node}"
 
@@ -340,3 +376,6 @@ class PenTest(NetBoxModel):
     date = models.DateField("Execution Date", blank=True)
     ticket = models.CharField("Ticket", max_length=100)
     report_link = models.CharField("Report link", max_length=100)
+
+    class Meta:
+        ordering = ("service", "-date", "pk")
